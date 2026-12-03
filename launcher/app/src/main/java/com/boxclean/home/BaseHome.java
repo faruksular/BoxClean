@@ -54,11 +54,23 @@ abstract class BaseHome implements HomeLayout {
         rest = Apps.grid(dock, labels, activity.getPackageName());
         List<String> all = new ArrayList<>(dock);
         all.addAll(rest);
+        int favorites = dock.size();
+        all = new ArrayList<>(AppOrder.apply(AppOrder.saved(activity), all));
+        dock = all.subList(0, favorites);
+        rest = all.subList(favorites, all.size());
         if (all.equals(shown)) return false;
         shown = all;
         return true;
     }
-
+    /** Moves an app by delta places in the whole order and saves it. True if it moved. */
+    protected boolean moveApp(String pkg, int delta) {
+        List<String> all = new ArrayList<>(dock);
+        all.addAll(rest);
+        List<String> moved = AppOrder.move(all, pkg, delta);
+        if (moved == null) return false;
+        AppOrder.save(activity, moved);
+        return true;
+    }
     protected <T extends View> T find(int id) {
         return activity.findViewById(id);
     }
