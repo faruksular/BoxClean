@@ -1,15 +1,16 @@
 <resources>
-    <!-- Dock apps, in order. Missing ones are skipped; the rest of the apps go in the grid. -->
     <string-array name="dock_packages" translatable="false">
         <item>com.google.android.youtube.tv</item>
-        <item>ru.kinopoisk.tv</item>
+        <item>com.netflix.ninja</item>
+        <item>com.amazon.amazonvideo.livingroom</item>
         <item>com.wbd.stream</item>
-        <item>com.techcraeft.kinodaran</item>
     </string-array>
-    <!-- Remote buttons whose own app is gone, "KEYCODE_NAME:package" or "keycode:package" (KeyService).
-         Mi Box S 2nd gen remote: Prime Video = BUTTON_7 (194), Xiaomi TV+ = BUTTON_5 (192). -->
     <string-array name="app_keys" translatable="false">
-        <item>KEYCODE_BUTTON_7:ru.kinopoisk.tv</item>
-        <item>KEYCODE_BUTTON_5:com.techcraeft.kinodaran</item>
+        <item>KEYCODE_BUTTON_3:com.google.android.youtube.tv</item>
+        <item>KEYCODE_BUTTON_6:com.netflix.ninja</item>
+        <item>KEYCODE_BUTTON_7:com.amazon.amazonvideo.livingroom</item>
+        <item>KEYCODE_BUTTON_5:com.nuvio.tv</item>
+        <item>KEYCODE_ALL_APPS:com.wbd.stream</item>
+        <item>KEYCODE_MENU:com.android.tv.settings</item>
     </string-array>
 </resources>
