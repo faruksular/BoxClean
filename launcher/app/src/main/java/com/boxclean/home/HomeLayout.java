@@ -11,4 +11,7 @@ interface HomeLayout {
 
     /** This is Home: Back returns to the layout's first app. */
     void back();
+
+    /** Moves an app by delta places in the saved order and redraws. */
+    boolean move(String pkg, int delta);
 }

@@ -56,12 +56,13 @@ abstract class BaseHome implements HomeLayout {
         all.addAll(rest);
         int favorites = dock.size();
         all = new ArrayList<>(AppOrder.apply(AppOrder.saved(activity), all));
-        dock = all.subList(0, favorites);
-        rest = all.subList(favorites, all.size());
+        dock = new ArrayList<>(all.subList(0, favorites));
+        rest = new ArrayList<>(all.subList(favorites, all.size()));
         if (all.equals(shown)) return false;
         shown = all;
         return true;
     }
+
     /** Moves an app by delta places in the whole order and saves it. True if it moved. */
     protected boolean moveApp(String pkg, int delta) {
         List<String> all = new ArrayList<>(dock);
@@ -71,6 +72,15 @@ abstract class BaseHome implements HomeLayout {
         AppOrder.save(activity, moved);
         return true;
     }
+
+    @Override
+    public boolean move(String pkg, int delta) {
+        if (!moveApp(pkg, delta)) return false;
+        lastFocused = pkg;
+        resume();
+        return true;
+    }
+
     protected <T extends View> T find(int id) {
         return activity.findViewById(id);
     }
@@ -128,7 +138,7 @@ abstract class BaseHome implements HomeLayout {
 
     /** Wires the Wi-Fi, Settings and Layout buttons every layout has. */
     protected void utilities(View wifi, View settings, View layout) {
-        wifi.setOnClickListener(v -> Tiles.start(activity, new Intent(Settings.ACTION_WIFI_SETTINGS)));
+        wifi.setOnClickListener(v -> ((MainActivity) activity).toggleMoveMode());
         settings.setOnClickListener(v -> Tiles.start(activity, new Intent(Settings.ACTION_SETTINGS)));
         layout.setOnClickListener(v -> LayoutPicker.show(activity));
     }
