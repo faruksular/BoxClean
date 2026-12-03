@@ -8,7 +8,8 @@ interface HomeLayout {
     void handleIntent(Intent intent);
 
     void resume();
-
+    /** Moves an app by delta places in the saved order and redraws. */
+    boolean move(String pkg, int delta);
     /** This is Home: Back returns to the layout's first app. */
     void back();
 }
