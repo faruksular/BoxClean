@@ -1,7 +1,6 @@
 package com.boxclean.home;
 
 import android.app.Activity;
-import android.graphics.Rect;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -9,6 +8,7 @@ import android.view.animation.OvershootInterpolator;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Apple TV style home. Look and motion follow CleanYourTV's launcher (MIT, see NOTICE): Outfit type, a big
@@ -60,17 +60,20 @@ final class ClassicHome extends BaseHome {
         }
         content.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             sizeSpacer();
-            if (glassOn != null) placeGlass(glassOn, false);
+            if (glassOn != null && glassOn.isAttachedToWindow()) placeGlass(glassOn, false);
         });
     }
 
     @Override
     public void resume() {
+        int scrollY = scroll.getScrollY();
+        Map<String, Spot> before = sorting ? cardSpots(content) : null;
         greeting.setText(greetingRes());
         if (loadApps()) {
             fill(dockRow, dock, true);
             fill(grid, rest, false);
             dockRow.setVisibility(dock.isEmpty() ? View.GONE : View.VISIBLE);
+            slideCards(content, before);
         }
         View target = lastFocused == null ? null : content.findViewWithTag(lastFocused);
         if (target == null && showApps) target = cardAt(grid, 0);
@@ -78,8 +81,12 @@ final class ClassicHome extends BaseHome {
         showApps = false;
         if (target != null) {
             View t = target;
-            if (t.getParent().getParent() == dockRow) scroll.scrollTo(0, 0);
-            content.post(t::requestFocus);   // after layout, so the glass lands on the tile's real position
+            if (!sorting && t.getParent().getParent() == dockRow) scroll.scrollTo(0, 0);
+            // After layout, so the glass lands on the tile's real position. While sorting the scroll stays put.
+            content.post(() -> {
+                if (sorting) scroll.scrollTo(0, scrollY);
+                t.requestFocus();
+            });
         }
     }
 
@@ -159,12 +166,15 @@ final class ClassicHome extends BaseHome {
         }
     }
 
-    /** Glides the glass onto a card; the first time (or after the pills) it fades in in place. */
+    /**
+     * Glides the glass onto a card; the first time (or after the pills) it fades in in place. The card's place
+     * is read from the layout, so a card that is still sliding into its spot does not drag the glass to where
+     * the slide began.
+     */
     private void placeGlass(View card, boolean animate) {
-        Rect r = new Rect(0, 0, card.getWidth(), card.getHeight());
-        content.offsetDescendantRectToMyCoords(card, r);
-        float x = r.centerX() - glass.getWidth() / 2f;
-        float y = r.centerY() - glass.getHeight() / 2f;
+        int[] pos = layoutPos(content, card);
+        float x = pos[0] + card.getWidth() / 2f - glass.getWidth() / 2f;
+        float y = pos[1] + card.getHeight() / 2f - glass.getHeight() / 2f;
         boolean hidden = glassOn == null;
         glassOn = card;
         if (!animate || hidden) {
@@ -194,6 +204,6 @@ final class ClassicHome extends BaseHome {
 
     private void showHero(String pkg, View card) {
         swapText(hero, labels.get(pkg));
-        Glow.fadeTo(ambient, colorOf(pkg, card));
+        glowTo(ambient, pkg, card);
     }
 }

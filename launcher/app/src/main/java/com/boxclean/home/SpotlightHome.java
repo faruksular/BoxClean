@@ -9,6 +9,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cinema home: one app at a time fills the screen (blurred backdrop, its banner, a huge name). Left and right
@@ -26,6 +27,7 @@ final class SpotlightHome extends BaseHome {
     private final TextView name;
     private List<String> pages = List.of();
     private int page;
+    private String previewPkg;
 
     SpotlightHome(Activity activity) {
         super(activity, R.layout.activity_spotlight);
@@ -45,10 +47,18 @@ final class SpotlightHome extends BaseHome {
 
     @Override
     public void resume() {
-        if (loadApps()) fill();
+        int scrollX = strip.getScrollX();
+        Map<String, Spot> before = sorting ? cardSpots(stripRow) : null;
+        if (loadApps()) {
+            fill();
+            slideCards(stripRow, before);
+        }
         if (sorting) {   // after a move: keep the strip open on the moved app
             int index = Math.max(0, indexInAll(lastFocused));
-            strip.post(() -> openStrip(index));
+            strip.post(() -> {
+                strip.scrollTo(scrollX, 0);
+                openStrip(index);
+            });
             return;
         }
         page = Math.max(0, pages.indexOf(lastFocused));
@@ -152,6 +162,9 @@ final class SpotlightHome extends BaseHome {
 
     /** Puts an app on the stage: its banner, name and blurred backdrop. */
     private void preview(String pkg) {
+        boolean same = pkg.equals(previewPkg);
+        previewPkg = pkg;
+        if (same && sorting) return;   // moving the app on stage: nothing to redraw, nothing to blink
         bindCard(card, pkg, 20);
         card.setAlpha(0.6f);
         card.animate().alpha(1f).setDuration(240).start();
@@ -161,9 +174,11 @@ final class SpotlightHome extends BaseHome {
 
     private void openStrip(int index) {
         if (stripRow.getChildCount() == 0) return;
-        strip.setVisibility(View.VISIBLE);
-        strip.setTranslationY(24 * density);
-        strip.animate().alpha(1f).translationY(0f).setDuration(260).start();
+        if (strip.getVisibility() != View.VISIBLE || strip.getAlpha() < 1f) {   // already open: stay put
+            strip.setVisibility(View.VISIBLE);
+            strip.setTranslationY(24 * density);
+            strip.animate().alpha(1f).translationY(0f).setDuration(260).start();
+        }
         View target = stripRow.getChildAt(Math.min(index, stripRow.getChildCount() - 1)).findViewById(R.id.card);
         target.requestFocus();
     }

@@ -10,6 +10,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.List;
+import java.util.Map;
 
 /**
  * LG webOS style home: the focused app's banner, blurred, fills the screen, and one ribbon of cards runs along
@@ -38,14 +39,23 @@ final class RibbonHome extends BaseHome {
 
     @Override
     public void resume() {
-        if (loadApps()) fill();
+        int scrollX = scroll.getScrollX();
+        Map<String, Spot> before = sorting ? cardSpots(ribbon) : null;
+        if (loadApps()) {
+            fill();
+            slideCards(ribbon, before);
+        }
         View target = lastFocused == null ? null : ribbon.findViewWithTag(lastFocused);
         if (target == null && showApps) target = cardAt(dock.size());
         showApps = false;
         if (target == null) target = cardAt(0);
         if (target == null) target = buttons[0];
-        if (target == cardAt(0)) scroll.scrollTo(0, 0);
-        ribbon.post(target::requestFocus);
+        if (!sorting && target == cardAt(0)) scroll.scrollTo(0, 0);
+        View focus = target;
+        ribbon.post(() -> {
+            if (sorting) scroll.scrollTo(scrollX, 0);   // the ribbon keeps its place while cards move
+            focus.requestFocus();
+        });
     }
 
     @Override
@@ -71,7 +81,7 @@ final class RibbonHome extends BaseHome {
                     if (!focused) return;
                     lastFocused = pkg;
                     swapText(hero, labels.get(pkg));
-                    Glow.backdrop(backdrop, ((ImageView) v.findViewById(R.id.banner)).getDrawable());
+                    backdropTo(backdrop, pkg, ((ImageView) v.findViewById(R.id.banner)).getDrawable());
                 });
                 gapBefore(item, i == dock.size() && i > 0);
                 ribbon.addView(item);

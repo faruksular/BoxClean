@@ -1,13 +1,17 @@
 package com.boxclean.home;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.animation.AnimationUtils;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LayoutAnimationController;
 import android.view.animation.OvershootInterpolator;
+import android.graphics.drawable.Drawable;
 import android.widget.ImageView;
 import android.widget.TextView;
 import java.util.ArrayList;
@@ -32,7 +36,7 @@ abstract class BaseHome implements HomeLayout {
     /** Reorder mode is on: no entry animations, the layout keeps its place while it redraws. */
     protected boolean sorting;
     private final Map<String, Integer> colors = new HashMap<>();
-    private String glowPkg;
+    private String glowPkg, backdropPkg;
     private List<String> shown = List.of();
 
     BaseHome(Activity activity, int layoutRes) {
@@ -152,6 +156,88 @@ abstract class BaseHome implements HomeLayout {
         ViewGroup.LayoutParams lp = v.getLayoutParams();
         lp.width = Math.round(widthDp * density);
         lp.height = Math.round(heightDp * density);
+    }
+
+    /** An app's card and where it sits in its container (by layout; scale and translation left out). */
+    protected static final class Spot {
+        final View view;
+        final int x, y;
+
+        Spot(View view, int x, int y) {
+            this.view = view;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /** Where a view sits in root by layout, ignoring any transform on it. */
+    protected int[] layoutPos(ViewGroup root, View v) {
+        int x = 0, y = 0;
+        View c = v;
+        while (c != null && c != root) {
+            x += c.getLeft();
+            y += c.getTop();
+            c = c.getParent() instanceof View ? (View) c.getParent() : null;
+        }
+        return new int[]{x, y};
+    }
+
+    /** Every app card under root (views tagged with a package name) and where it sits. */
+    protected Map<String, Spot> cardSpots(ViewGroup root) {
+        Map<String, Spot> out = new HashMap<>();
+        collectSpots(root, root, out);
+        return out;
+    }
+
+    private void collectSpots(ViewGroup root, ViewGroup group, Map<String, Spot> out) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View v = group.getChildAt(i);
+            if (v.getVisibility() == View.GONE) continue;
+            if (v.getTag() instanceof String) {
+                int[] p = layoutPos(root, v);
+                out.put((String) v.getTag(), new Spot(v, p[0], p[1]));
+            }
+            if (v instanceof ViewGroup) collectSpots(root, (ViewGroup) v, out);
+        }
+    }
+
+    /**
+     * After the views were rebuilt for a move: every card that changed place glides from where it was to where
+     * it is now, so the move reads as one smooth motion and not a redraw. Call right after rebuilding.
+     */
+    protected void slideCards(ViewGroup root, Map<String, Spot> before) {
+        if (before == null || before.isEmpty()) return;
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                for (Map.Entry<String, Spot> e : cardSpots(root).entrySet()) {
+                    Spot old = before.get(e.getKey());
+                    if (old == null) continue;
+                    View v = e.getValue().view;
+                    int dx = old.x - e.getValue().x, dy = old.y - e.getValue().y;
+                    if (dx != 0) glide(v, View.TRANSLATION_X, dx);
+                    if (dy != 0) glide(v, View.TRANSLATION_Y, dy);
+                }
+                return true;
+            }
+        });
+    }
+
+    private void glide(View v, android.util.Property<View, Float> property, float from) {
+        v.setTranslationX(property == View.TRANSLATION_X ? from : v.getTranslationX());
+        v.setTranslationY(property == View.TRANSLATION_Y ? from : v.getTranslationY());
+        ObjectAnimator a = ObjectAnimator.ofFloat(v, property, from, 0f);
+        a.setDuration(260);
+        a.setInterpolator(new DecelerateInterpolator(1.6f));
+        a.start();
+    }
+
+    /** Blurs the banner across the backdrop, but not again for the app it already shows. */
+    protected void backdropTo(ImageView view, String pkg, Drawable banner) {
+        if (pkg.equals(backdropPkg)) return;
+        backdropPkg = pkg;
+        Glow.backdrop(view, banner);
     }
 
     /** Tiles rise into place one after another (CleanYourTV's tile_enter). */

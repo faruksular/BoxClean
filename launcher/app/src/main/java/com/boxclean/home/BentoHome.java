@@ -8,6 +8,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Bento home: a board of rounded cells (clock, four big apps, Wi-Fi, Settings, Layout) fills the first screen,
@@ -66,6 +67,7 @@ final class BentoHome extends BaseHome {
     @Override
     public void resume() {
         int scrollY = scroll.getScrollY();
+        Map<String, Spot> before = sorting ? cardSpots(content) : null;
         greeting.setText(greetingRes());
         if (loadApps()) {
             List<String> onBoard = Apps.board(dock, rest, SLOTS.length);
@@ -73,6 +75,7 @@ final class BentoHome extends BaseHome {
             inGrid.removeAll(onBoard);
             bindBoard(onBoard);
             fillGrid(inGrid);
+            slideCards(content, before);
         }
         View target = lastFocused == null ? null : content.findViewWithTag(lastFocused);
         if (target == null && showApps) target = cardAt(0);
