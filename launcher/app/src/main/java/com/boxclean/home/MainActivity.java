@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
             case Layouts.RAIL:
             case Layouts.EDITORIAL:
                 return up ? -1 : down ? 1 : 0;
-            default:   // Classic and Bento: four to a row
+            default:   // Classic: four to a row (Bento uses arrange)
                 return left ? -1 : right ? 1 : up ? -4 : down ? 4 : 0;
         }
     }
@@ -143,8 +143,13 @@ public class MainActivity extends Activity {
         }
         if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT
                 || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
-            int d = delta(k);
-            if (down && d != 0) home.move(held, d);
+            if (down) {
+                if (Layouts.BENTO.equals(layoutId)) home.arrange(held, k);
+                else {
+                    int d = delta(k);
+                    if (d != 0) home.move(held, d);
+                }
+            }
             return true;   // keys the layout does not use are swallowed too
         }
         return super.dispatchKeyEvent(e);

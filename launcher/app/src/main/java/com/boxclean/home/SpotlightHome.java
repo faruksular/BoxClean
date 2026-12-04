@@ -26,8 +26,6 @@ final class SpotlightHome extends BaseHome {
     private final TextView name;
     private List<String> pages = List.of();
     private int page;
-    /** Reorder mode: the strip of every app stays open. */
-    private boolean sorting;
 
     SpotlightHome(Activity activity) {
         super(activity, R.layout.activity_spotlight);
@@ -71,7 +69,7 @@ final class SpotlightHome extends BaseHome {
 
     @Override
     public void sorting(boolean on, String pkg) {
-        sorting = on;
+        super.sorting(on, pkg);   // the strip of every app stays open while sorting
         if (on) {
             lastFocused = pkg;
             openStrip(Math.max(0, indexInAll(pkg)));

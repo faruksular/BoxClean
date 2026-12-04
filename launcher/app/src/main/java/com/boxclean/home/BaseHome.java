@@ -13,6 +13,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,10 @@ abstract class BaseHome implements HomeLayout {
     protected String lastFocused;
     /** The remote's Apps button asked for this resume to focus the "all apps" part. */
     protected boolean showApps;
+    /** Reorder mode is on: no entry animations, the layout keeps its place while it redraws. */
+    protected boolean sorting;
     private final Map<String, Integer> colors = new HashMap<>();
+    private String glowPkg;
     private List<String> shown = List.of();
 
     BaseHome(Activity activity, int layoutRes) {
@@ -71,6 +75,37 @@ abstract class BaseHome implements HomeLayout {
         if (moved == null) return false;
         AppOrder.save(activity, moved);
         return true;
+    }
+
+    @Override
+    public void sorting(boolean on, String pkg) {
+        sorting = on;
+    }
+
+    /** Every app in the saved order: the dock, then the rest. */
+    protected List<String> ordered() {
+        List<String> all = new ArrayList<>(dock);
+        all.addAll(rest);
+        return all;
+    }
+
+    /** Swaps pkg with the app at position {@code to}, saves, redraws. */
+    protected boolean swapTo(String pkg, int to) {
+        List<String> all = ordered();
+        int from = all.indexOf(pkg);
+        if (from < 0 || to < 0 || to >= all.size() || from == to) return false;
+        Collections.swap(all, from, to);
+        AppOrder.save(activity, all);
+        lastFocused = pkg;
+        resume();
+        return true;
+    }
+
+    /** Fades the ambient glow to the app's colour, but not again for the app it already shows. */
+    protected void glowTo(View ambient, String pkg, View card) {
+        if (pkg.equals(glowPkg)) return;
+        glowPkg = pkg;
+        Glow.fadeTo(ambient, colorOf(pkg, card));
     }
 
     @Override
@@ -121,6 +156,7 @@ abstract class BaseHome implements HomeLayout {
 
     /** Tiles rise into place one after another (CleanYourTV's tile_enter). */
     protected void animateIn(ViewGroup parent) {
+        if (sorting) return;
         parent.setLayoutAnimation(new LayoutAnimationController(
                 AnimationUtils.loadAnimation(activity, R.anim.tile_enter), 0.06f));
         parent.scheduleLayoutAnimation();

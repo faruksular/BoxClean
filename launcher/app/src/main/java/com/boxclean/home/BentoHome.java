@@ -65,6 +65,7 @@ final class BentoHome extends BaseHome {
 
     @Override
     public void resume() {
+        int scrollY = scroll.getScrollY();
         greeting.setText(greetingRes());
         if (loadApps()) {
             List<String> onBoard = Apps.board(dock, rest, SLOTS.length);
@@ -77,8 +78,13 @@ final class BentoHome extends BaseHome {
         if (target == null && showApps) target = cardAt(0);
         showApps = false;
         if (target == null) target = firstCell();
-        if (!isInGrid(target)) scroll.scrollTo(0, 0);
-        content.post(target::requestFocus);   // after layout, so scrolling sees the tile's real position
+        if (!sorting && !isInGrid(target)) scroll.scrollTo(0, 0);
+        View focus = target;
+        // After layout, so scrolling sees the tile's real position. While sorting, the scroll stays where it was.
+        content.post(() -> {
+            if (sorting) scroll.scrollTo(0, scrollY);
+            focus.requestFocus();
+        });
     }
 
     @Override
@@ -90,6 +96,42 @@ final class BentoHome extends BaseHome {
     private View firstCell() {
         View app1 = find(R.id.app1);
         return app1.getVisibility() == View.VISIBLE ? app1 : find(R.id.wifi);
+    }
+
+    // ---- reordering ----
+
+    /**
+     * Bento's reorder moves are swaps, and the board is not a plain row. Positions in the whole order:
+     * 0 = app 1, 1 = app 2, 2 = app 3, 3 = app 4, 4 and up = the grid, four to a row.
+     * App 1 left swaps with 3. App 2: down with 4, right with 3. App 3: left with 2, right with 1.
+     * App 4: up with 2, down with 5. Grid: left and right with the neighbour in the row, down with the one
+     * below, up with the one above (the first row goes up to app 4, from its first column only).
+     */
+    static int swapTarget(int i, int keyCode, int size) {
+        boolean left = keyCode == KeyEvent.KEYCODE_DPAD_LEFT, right = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean up = keyCode == KeyEvent.KEYCODE_DPAD_UP, down = keyCode == KeyEvent.KEYCODE_DPAD_DOWN;
+        int j = -1;
+        switch (i) {
+            case 0: if (left) j = 2; break;
+            case 1: if (down) j = 3; else if (right) j = 2; break;
+            case 2: if (left) j = 1; else if (right) j = 0; break;
+            case 3: if (up) j = 1; else if (down) j = 4; break;
+            default: {
+                int col = (i - SLOTS.length) % COLUMNS;
+                if (left && col > 0) j = i - 1;
+                else if (right && col < COLUMNS - 1) j = i + 1;
+                else if (down) j = i + COLUMNS;
+                else if (up) j = i - COLUMNS >= SLOTS.length ? i - COLUMNS : col == 0 ? 3 : -1;
+            }
+        }
+        return j >= 0 && j < size ? j : -1;
+    }
+
+    @Override
+    public boolean arrange(String pkg, int keyCode) {
+        List<String> all = ordered();
+        int j = swapTarget(all.indexOf(pkg), keyCode, all.size());
+        return j >= 0 && swapTo(pkg, j);
     }
 
     // ---- board ----
@@ -193,6 +235,6 @@ final class BentoHome extends BaseHome {
         if (pkg == null) return;
         lastFocused = pkg;
         if (!isInGrid(card)) scroll.smoothScrollTo(0, 0);
-        Glow.fadeTo(ambient, colorOf(pkg, card));
+        glowTo(ambient, pkg, card);
     }
 }
