@@ -16,13 +16,17 @@ public class MainActivity extends Activity {
     static final String EXTRA_SHOW_APPS = "com.boxclean.home.SHOW_APPS";
 
     private HomeLayout home;
-    private boolean moving;
+    private String layoutId;
+    /** The app being moved, or null when not reordering. */
     private String held;
+    /** The OK press that started or ended reordering: its repeats and release must not reach the app. */
+    private boolean swallowOk;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        switch (Layouts.saved(this)) {
+        layoutId = Layouts.saved(this);
+        switch (layoutId) {
             case Layouts.CLASSIC: home = new ClassicHome(this); break;
             case Layouts.RIBBON: home = new RibbonHome(this); break;
             case Layouts.SPOTLIGHT: home = new SpotlightHome(this); break;
@@ -43,6 +47,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        stopMoving(false);
         home.handleIntent(intent);
     }
 
@@ -55,8 +60,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        moving = false;
-        held = null;
+        stopMoving(false);
     }
 
     @SuppressWarnings("deprecation")
@@ -65,67 +69,83 @@ public class MainActivity extends Activity {
         home.back();
     }
 
-    /** The Wi-Fi button's new job: turns the reorder mode on or off. */
-    void toggleMoveMode() {
-        moving = !moving;
+    private void startMoving(String pkg) {
+        held = pkg;
+        home.sorting(true, pkg);
+        toast("Sıralama: yön tuşlarıyla taşı, OK ile bitir");
+    }
+
+    private void stopMoving(boolean announce) {
+        if (held == null) return;
+        String pkg = held;
         held = null;
-        toast(moving
-                ? "Sıralama AÇIK: OK ile tut, yön tuşlarıyla taşı, tekrar OK ile bırak. Çıkış: Geri"
-                : "Sıralama kapalı");
+        home.sorting(false, pkg);
+        if (announce) toast("Sıra kaydedildi");
+    }
+
+    /** How far a D-pad key moves the held app in the order; 0 when the layout does not use that key. */
+    private int delta(int k) {
+        boolean left = k == KeyEvent.KEYCODE_DPAD_LEFT, right = k == KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean up = k == KeyEvent.KEYCODE_DPAD_UP, down = k == KeyEvent.KEYCODE_DPAD_DOWN;
+        switch (layoutId) {
+            case Layouts.RIBBON:
+            case Layouts.SPOTLIGHT:
+                return left ? -1 : right ? 1 : 0;
+            case Layouts.RAIL:
+            case Layouts.EDITORIAL:
+                return up ? -1 : down ? 1 : 0;
+            default:   // Classic and Bento: four to a row
+                return left ? -1 : right ? 1 : up ? -4 : down ? 4 : 0;
+        }
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (!moving) return super.dispatchKeyEvent(e);
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
-        boolean first = down && e.getRepeatCount() == 0;
-
-        if (k == KeyEvent.KEYCODE_BACK) {
-            if (first) {
-                if (held != null) {
-                    held = null;
-                    toast("Bırakıldı");
-                } else {
-                    toggleMoveMode();
-                }
-            }
-            return true;
-        }
-
+        int repeat = e.getRepeatCount();
         boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
                 || k == KeyEvent.KEYCODE_NUMPAD_ENTER;
-        boolean dpad = k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT
-                || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN;
 
-        if (held != null) {
-            if (ok) {
-                if (first) {
-                    held = null;
-                    toast("Bırakıldı");
-                }
+        if (held == null) {
+            if (!ok) return super.dispatchKeyEvent(e);
+            if (swallowOk) {
+                if (!down) swallowOk = false;
                 return true;
             }
-            if (dpad) {
-                if (down) {
-                    boolean back = k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_UP;
-                    home.move(held, back ? -1 : 1);
+            if (down && repeat >= 1) {   // OK held down on an app: start reordering
+                View focus = getCurrentFocus();
+                Object tag = focus == null ? null : focus.getTag();
+                String pkg = tag instanceof String ? (String) tag : home.focusedApp();
+                if (pkg != null) {
+                    if (focus != null) focus.setPressed(false);   // so releasing OK does not launch it
+                    swallowOk = true;
+                    startMoving(pkg);
+                    return true;
                 }
-                return true;
             }
             return super.dispatchKeyEvent(e);
         }
 
+        // Reordering
+        if (k == KeyEvent.KEYCODE_BACK) {
+            if (down && repeat == 0) stopMoving(true);
+            return true;
+        }
         if (ok) {
-            View focus = getCurrentFocus();
-            Object tag = focus == null ? null : focus.getTag();
-            if (tag instanceof String) {
-                if (first) {
-                    held = (String) tag;
-                    toast("Tutuldu: yön tuşlarıyla taşı");
-                }
-                return true;   // swallowed, so OK does not launch the app
+            if (down && repeat == 0 && !swallowOk) {
+                stopMoving(true);
+                swallowOk = true;   // swallow this press's release too
+            } else if (!down) {
+                swallowOk = false;
             }
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT
+                || k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN) {
+            int d = delta(k);
+            if (down && d != 0) home.move(held, d);
+            return true;   // keys the layout does not use are swallowed too
         }
         return super.dispatchKeyEvent(e);
     }

@@ -26,6 +26,8 @@ final class SpotlightHome extends BaseHome {
     private final TextView name;
     private List<String> pages = List.of();
     private int page;
+    /** Reorder mode: the strip of every app stays open. */
+    private boolean sorting;
 
     SpotlightHome(Activity activity) {
         super(activity, R.layout.activity_spotlight);
@@ -46,6 +48,11 @@ final class SpotlightHome extends BaseHome {
     @Override
     public void resume() {
         if (loadApps()) fill();
+        if (sorting) {   // after a move: keep the strip open on the moved app
+            int index = Math.max(0, indexInAll(lastFocused));
+            strip.post(() -> openStrip(index));
+            return;
+        }
         page = Math.max(0, pages.indexOf(lastFocused));
         boolean apps = showApps && !rest.isEmpty();
         showApps = false;
@@ -60,6 +67,31 @@ final class SpotlightHome extends BaseHome {
         closeStrip(false);
         show(0);
         stage.requestFocus();
+    }
+
+    @Override
+    public void sorting(boolean on, String pkg) {
+        sorting = on;
+        if (on) {
+            lastFocused = pkg;
+            openStrip(Math.max(0, indexInAll(pkg)));
+        } else {
+            int p = pages.indexOf(pkg);
+            page = p >= 0 ? p : Math.min(page, Math.max(0, pages.size() - 1));
+            closeStrip(true);
+        }
+    }
+
+    @Override
+    public String focusedApp() {
+        return stage.isFocused() && !pages.isEmpty() ? pages.get(page) : null;
+    }
+
+    private int indexInAll(String pkg) {
+        int i = dock.indexOf(pkg);
+        if (i >= 0) return i;
+        i = rest.indexOf(pkg);
+        return i >= 0 ? dock.size() + i : -1;
     }
 
     private void fill() {
@@ -84,7 +116,7 @@ final class SpotlightHome extends BaseHome {
             tile.setForeground(activity.getDrawable(R.drawable.tile_rim));
             tile.setOnKeyListener((v, keyCode, event) -> {
                 if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    if (event.getAction() == KeyEvent.ACTION_DOWN) closeStrip(true);
+                    if (event.getAction() == KeyEvent.ACTION_DOWN && !sorting) closeStrip(true);
                     return true;
                 }
                 return keyCode == KeyEvent.KEYCODE_DPAD_DOWN;

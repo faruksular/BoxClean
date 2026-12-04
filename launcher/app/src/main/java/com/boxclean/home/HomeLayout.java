@@ -14,4 +14,10 @@ interface HomeLayout {
 
     /** Moves an app by delta places in the saved order and redraws. */
     boolean move(String pkg, int delta);
+
+    /** Reorder mode turned on or off for pkg. A layout may hold its "all apps" view open while it is on. */
+    default void sorting(boolean on, String pkg) {}
+
+    /** The app OK would open when no card has focus of its own (Spotlight's stage); null if none. */
+    default String focusedApp() { return null; }
 }

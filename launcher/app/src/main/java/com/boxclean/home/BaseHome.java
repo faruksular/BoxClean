@@ -138,7 +138,7 @@ abstract class BaseHome implements HomeLayout {
 
     /** Wires the Wi-Fi, Settings and Layout buttons every layout has. */
     protected void utilities(View wifi, View settings, View layout) {
-        wifi.setOnClickListener(v -> ((MainActivity) activity).toggleMoveMode());
+        wifi.setOnClickListener(v -> Tiles.start(activity, new Intent(Settings.ACTION_WIFI_SETTINGS)));
         settings.setOnClickListener(v -> Tiles.start(activity, new Intent(Settings.ACTION_SETTINGS)));
         layout.setOnClickListener(v -> LayoutPicker.show(activity));
     }
